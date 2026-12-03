@@ -224,16 +224,17 @@ public class PortfolioStatisticService extends PortfolioCalculcationBase {
                 () -> new AtomicReference<>(new BigDecimal(-1000L)),
                 (state, element, downstream) -> {
                     var result = true;
-                    if (state.get().longValue() > -900L) {
+                    final var adjCloseOpt = Optional.ofNullable(element).stream().map(DailyQuote::getAdjClose).filter(Objects::nonNull).findFirst();
+                    if (state.get().longValue() > -900L && adjCloseOpt.isPresent()) {
                         try {
-                            var resultPercetage = element.getAdjClose().divide(state.get(), 25, RoundingMode.HALF_EVEN)
+                            var resultPercetage = adjCloseOpt.get().divide(state.get(), 25, RoundingMode.HALF_EVEN)
                                     .multiply(new BigDecimal(100L));
                             result = downstream.push(new DateToCloseAdjPercent(element.getLocalDay(), resultPercetage));
                         }catch (ArithmeticException e) {
                             LOGGER.info("calcClosePercentage failed: ",e);
                         }
                     }
-                    state.set(element.getAdjClose());
+                    adjCloseOpt.ifPresent(state::set);
                     return result;
                 });
     }
