@@ -72,17 +72,16 @@ public class PortfolioToIndexService {
 		List<PortfolioToSymbol> myPortfolioChanges = portfolioChanges.stream()
 				.filter(pts -> Optional.ofNullable(pts.getChangedAt()).isPresent()
 						|| Optional.ofNullable(pts.getRemovedAt()).isPresent())
-				.collect(Collectors.toList());
+				.toList();
 		Map<String, List<PortfolioToSymbol>> symbolToPtsMap = myPortfolioChanges.stream()
 				.collect(Collectors.groupingBy(pts -> pts.getSymbol().getSymbol(),
-						Collectors.flatMapping(Stream::of, Collectors.toList())));
-		symbolToPtsMap.entrySet().stream().map(entry -> {
-			entry.setValue(entry.getValue().stream()
-					.sorted((a, b) -> Optional.ofNullable(a.getChangedAt()).orElse(a.getRemovedAt())
-							.compareTo(Optional.ofNullable(b.getChangedAt()).orElse(b.getRemovedAt())))
-					.collect(Collectors.toList()));
-			return entry;
-		}).collect(Collectors.toMap(Entry::getKey, Entry::getValue));
+						Collectors.flatMapping(Stream::of, Collectors.toList()))).entrySet().stream().map(entry -> {
+					entry.setValue(entry.getValue().stream()
+							.sorted((a, b) -> Optional.ofNullable(a.getChangedAt()).orElse(a.getRemovedAt())
+									.compareTo(Optional.ofNullable(b.getChangedAt()).orElse(b.getRemovedAt())))
+							.collect(Collectors.toList()));
+					return entry;
+				}).collect(Collectors.toMap(Entry::getKey, Entry::getValue));
 		Map<LocalDate, List<PtsChangePair>> portfolioChangesMap = myPortfolioChanges.stream()
 				.map(pts -> new PtsChangesByDay(Optional.ofNullable(pts.getChangedAt()).orElse(pts.getRemovedAt()), pts,
 						findPreviousPts(symbolToPtsMap, pts),
@@ -93,7 +92,7 @@ public class PortfolioToIndexService {
 				.collect(Collectors.groupingBy(PtsChangesByDay::day, Collectors.flatMapping(
 						pts -> Stream.of(new PtsChangePair(pts.ptsChange, pts.ptsChangeOld)), Collectors.toList())));
 		SortedMap<LocalDate, List<PtsChangePair>> sortedPortfolioChangesMap = ImmutableSortedMap
-				.copyOf(portfolioChangesMap, (date1, date2) -> date1.compareTo(date2));
+				.copyOf(portfolioChangesMap, LocalDate::compareTo);
 		return dailyQuotes.stream().filter(x -> currentWeight.get().compareTo(BigDecimal.ZERO) > 0)
 				.map(myDailyQuote -> new DailyQuoteEntityDto(myDailyQuote,
 						this.calcQuote(myDailyQuote.getLocalDay(), sortedPortfolioChangesMap, myDailyQuote,
@@ -108,7 +107,7 @@ public class PortfolioToIndexService {
 				.filter(pts -> pts.getSymbol().getSymbol().contains(ServiceUtils.PORTFOLIO_MARKER)).findFirst()
 				.orElseThrow(() -> new ResourceNotFoundException("Portfolio Symbol not found."));
 		List<DailyQuote> myDailyQuotesPortfolio = dailyQuotes.stream()
-				.sorted(Comparator.comparing(DailyQuote::getLocalDay)).collect(Collectors.toList());
+				.sorted(Comparator.comparing(DailyQuote::getLocalDay)).toList();
 		final Optional<DailyQuote> firstDailyQuotePortfolioOpt = this.dailyQuoteRepository
 				.findBySymbolAndDayBetween(portfolioPts.getSymbol().getSymbol(),
 						myDailyQuotesPortfolio.getFirst().getLocalDay(),

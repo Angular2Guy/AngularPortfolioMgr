@@ -98,7 +98,7 @@ public class PortfolioCalculationService extends PortfolioCalculcationBase {
 				.map(dQuote -> new CalcPortfolioElement(dQuote.entity().getSymbol().getId(),
 						dQuote.entity().getLocalDay(), dQuote.entity().getAdjClose(),
 						dQuote.entity().getSymbol().getSymbol(), 1L))
-				.collect(Collectors.toList());
+				.toList();
 
 		portfolioElements.addAll(compQuotesPE);
 
@@ -239,7 +239,7 @@ public class PortfolioCalculationService extends PortfolioCalculcationBase {
 				.filter(x -> atDay.compareTo(firstRef.get()) >= 0)
 				.filter(pts -> Optional.ofNullable(pts.getRemovedAt()).stream()
 						.noneMatch(myRemovedAt -> myRemovedAt.compareTo(LocalDate.now()) <= 0))
-				.max((pts1, pts2) -> pts1.getChangedAt().compareTo(pts2.getChangedAt()));
+				.max(Comparator.comparing(PortfolioToSymbol::getChangedAt));
 		return ptsWeight;
 	}
 

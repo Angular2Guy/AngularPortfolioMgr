@@ -195,9 +195,9 @@ public class PortfolioStatisticService extends PortfolioCalculcationBase {
     private BigDecimal calcStandardDiviation(Map<LocalDate, BigDecimal> adjClosePercents) {
         final var adjCloseMean = adjClosePercents.entrySet().stream().map(Entry::getValue)
                 .reduce(BigDecimal.ZERO, (acc, value) -> value.add(acc))
-                .divide(BigDecimal.valueOf(Math.max(adjClosePercents.entrySet().size(), 1)), 25, RoundingMode.HALF_EVEN);
+                .divide(BigDecimal.valueOf(Math.max(adjClosePercents.size(), 1)), 25, RoundingMode.HALF_EVEN);
         final var divisor = BigDecimal.ONE.divide(
-                BigDecimal.valueOf(Math.max(adjClosePercents.entrySet().size(), 2))
+                BigDecimal.valueOf(Math.max(adjClosePercents.size(), 2))
                         .subtract(BigDecimal.ONE),
                 25, RoundingMode.HALF_EVEN);
         final var standardDeviation = adjClosePercents.entrySet().stream().map(Entry::getValue)
@@ -225,7 +225,7 @@ public class PortfolioStatisticService extends PortfolioCalculcationBase {
                 (state, element, downstream) -> {
                     var result = true;
                     final var adjCloseOpt = Optional.ofNullable(element).stream().map(DailyQuote::getAdjClose).filter(Objects::nonNull).findFirst();
-                    if (state.get().longValue() > -900L && adjCloseOpt.isPresent()) {
+                    if (state.get().longValue() > -900L && state.get().longValue() != 0 && adjCloseOpt.isPresent()) {
                         try {
                             var resultPercetage = adjCloseOpt.get().divide(state.get(), 25, RoundingMode.HALF_EVEN)
                                     .multiply(new BigDecimal(100L));
