@@ -28,6 +28,7 @@ import ch.xxx.manager.stocks.repository.JpaPortfolioToSymbolRepository;
 import ch.xxx.manager.stocks.repository.JpaSymbolRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cglib.core.Local;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherer;
 
 @Service
 @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -229,14 +231,11 @@ public class PortfolioCalculationService extends PortfolioCalculcationBase {
 
 	private Optional<PortfolioToSymbol> findAtDayPts(String symbolStr, LocalDate atDay,
 			Collection<PortfolioToSymbol> portfolioToSymbols) {
-		// TODO replace with gatherer
-		AtomicReference<LocalDate> firstRef = new AtomicReference<>();
 		Optional<PortfolioToSymbol> ptsWeight = portfolioToSymbols.stream()
 				.filter(pts -> pts.getSymbol().getSymbol().equalsIgnoreCase(symbolStr))
+				.filter(value -> Objects.nonNull(value.getChangedAt()))
 				.sorted(Comparator.comparing(PortfolioToSymbol::getChangedAt))
-				.peek(pts -> firstRef.set(firstRef.get() == null ? pts.getChangedAt() : firstRef.get()))
 				.filter(pts -> pts.getChangedAt().compareTo(atDay) <= 0)
-				.filter(x -> atDay.compareTo(firstRef.get()) >= 0)
 				.filter(pts -> Optional.ofNullable(pts.getRemovedAt()).stream()
 						.noneMatch(myRemovedAt -> myRemovedAt.compareTo(LocalDate.now()) <= 0))
 				.max(Comparator.comparing(PortfolioToSymbol::getChangedAt));
