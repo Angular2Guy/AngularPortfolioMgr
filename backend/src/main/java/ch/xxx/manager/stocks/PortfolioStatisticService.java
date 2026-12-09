@@ -32,6 +32,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherer;
@@ -225,13 +226,13 @@ public class PortfolioStatisticService extends PortfolioCalculcationBase {
                 (state, element, downstream) -> {
                     var result = true;
                     final var adjCloseOpt = Optional.ofNullable(element).stream().map(DailyQuote::getAdjClose).filter(Objects::nonNull).findFirst();
-                    if (state.get().longValue() > -900L && state.get().longValue() != 0 && adjCloseOpt.isPresent()) {
+                    if (state.get().longValue() > -900L && adjCloseOpt.isPresent()) {
                         try {
                             var resultPercetage = adjCloseOpt.get().divide(state.get(), 25, RoundingMode.HALF_EVEN)
                                     .multiply(new BigDecimal(100L));
                             result = downstream.push(new DateToCloseAdjPercent(element.getLocalDay(), resultPercetage));
-                        }catch (ArithmeticException e) {
-                            LOGGER.info("calcClosePercentage failed: ",e);
+                        } catch (ArithmeticException e) {
+                            LOGGER.info("calcClosePercentage failed: ", e);
                         }
                     }
                     adjCloseOpt.ifPresent(state::set);
@@ -355,46 +356,49 @@ public class PortfolioStatisticService extends PortfolioCalculcationBase {
         List<CalcValuesDay> calcValuesDays = this
                 .createCalcValuesDay(portfolio, cutOffDate, dailyQuotes, comparisonDailyQuotes).stream()
                 .sorted((calcValues1, calcValues2) -> calcValues1.day().compareTo(calcValues2.day())).toList();
-        List<CalcValuesDay> divValuesDays = new ArrayList<>();
-        CalcValuesDay prevValues = null;
-        for (int i = 0; i < calcValuesDays.size(); i++) {
-            if (prevValues != null) {
-                try {
-                    BigDecimal quoteReturn = calcValuesDays.get(i).quote()
-                            .divide(calcValuesDays.get(i - 1).quote(), 25, RoundingMode.HALF_EVEN)
-                            .multiply(BigDecimal.valueOf(100L));
-                    BigDecimal compQuoteReturn = calcValuesDays.get(i).compQuote()
-                            .divide(calcValuesDays.get(i - 1).compQuote(), 25, RoundingMode.HALF_EVEN)
-                            .multiply(BigDecimal.valueOf(100L));
-                    CalcValuesDay myCalcValuesDay = new CalcValuesDay(calcValuesDays.get(i).day(), quoteReturn,
-                            compQuoteReturn);
-                    divValuesDays.add(myCalcValuesDay);
-                }catch (ArithmeticException e) {
-                    LOGGER.trace("calcLinRegReturn had an error: ",e);
-                }
-            }
-            prevValues = calcValuesDays.get(i);
-        }
+        var divValuesDays = calcValuesDays.stream().gather(calcLinRegElement()).toList();
         LinearRegressionResults regressionResults = this.calcLinRegReturn(divValuesDays);
         return regressionResults.multiplierDaily().subtract(regressionResults.multiplierComp).doubleValue();
+    }
+
+    private Gatherer<CalcValuesDay, AtomicReference<CalcValuesDay>, CalcValuesDay> calcLinRegElement() {
+        return Gatherer.ofSequential(
+                AtomicReference::new,
+                (state, element, downstream) -> {
+                    Optional<CalcValuesDay> resultOpt = Optional.ofNullable(state.get()).stream().map(stateValue -> {
+                        Optional<CalcValuesDay> result = Optional.empty();
+                        try {
+                            BigDecimal quoteReturn = element.quote()
+                                    .divide(stateValue.quote(), 25, RoundingMode.HALF_EVEN)
+                                    .multiply(BigDecimal.valueOf(100L));
+                            BigDecimal compQuoteReturn = element.compQuote()
+                                    .divide(stateValue.compQuote(), 25, RoundingMode.HALF_EVEN)
+                                    .multiply(BigDecimal.valueOf(100L));
+                            result = Optional.of(new CalcValuesDay(element.day(), quoteReturn,
+                                    compQuoteReturn));
+                        } catch (ArithmeticException e) {
+                            LOGGER.trace("calcLinRegReturn had an error: ", e);
+                        }
+                        return result;
+                    }).flatMap(Optional::stream).findFirst();
+                    state.set(element);
+                    return resultOpt.stream().map(downstream::push).findFirst().orElse(true);
+                });
     }
 
     LinearRegressionResults calcLinRegReturn(List<CalcValuesDay> calcValuesDays) {
         BigDecimalValues meanValues = this.calculateMeans(calcValuesDays);
         BigDecimal yMean = BigDecimal.valueOf(IntStream.range(0, calcValuesDays.size()).sum()).divide(
                 BigDecimal.valueOf(Math.max(calcValuesDays.size(), 1)), 25, RoundingMode.HALF_EVEN);
-        final int[] yValue = new int[1];
-        yValue[0] = 0;
+        final AtomicInteger yValue = new AtomicInteger(0);
         BigDecimal crossDiviationDailyQuotes = calcValuesDays.stream()
-                .map(myValue -> myValue.quote().multiply(BigDecimal.valueOf(yValue[0]))).peek(x -> {
-                    yValue[0] = yValue[0] + 1;
-                }).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .map(myValue -> myValue.quote().multiply(BigDecimal.valueOf(yValue.getAndIncrement())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .subtract(BigDecimal.valueOf(calcValuesDays.size()).multiply(meanValues.daily()).multiply(yMean));
-        yValue[0] = 0;
+        yValue.set(0);
         BigDecimal crossDiviationCompDailyQuotes = calcValuesDays.stream()
-                .map(myValue -> myValue.compQuote().multiply(BigDecimal.valueOf(yValue[0]))).peek(x -> {
-                    yValue[0] = yValue[0] + 1;
-                }).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .map(myValue -> myValue.compQuote().multiply(BigDecimal.valueOf(yValue.getAndIncrement())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .subtract(BigDecimal.valueOf(calcValuesDays.size()).multiply(meanValues.comp()).multiply(yMean));
         BigDecimal diviationDailyQuotes = calcValuesDays.stream().map(CalcValuesDay::quote)
                 .map(myValue -> myValue.multiply(myValue)).reduce(BigDecimal.ZERO, BigDecimal::add).subtract(BigDecimal
