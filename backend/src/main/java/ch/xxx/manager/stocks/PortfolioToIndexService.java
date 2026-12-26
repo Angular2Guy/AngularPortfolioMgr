@@ -40,9 +40,6 @@ import java.util.stream.Stream;
 @Service
 @Transactional
 public class PortfolioToIndexService {
-	record QuoteDtoAndWeight(BigDecimal weight, QuoteDto quoteDto) {
-	}
-
 	record PtsChangePair(PortfolioToSymbol ptsChange, Optional<PortfolioToSymbol> ptsChangeOld) {
 	}
 

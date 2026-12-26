@@ -50,22 +50,6 @@ public abstract class PortfolioCalculcationBase {
 								.collect(Collectors.toList())));
 	}
 
-	protected Map<String, List<DailyQuote>> createDailyQuotesSymbolKeyMap(List<String> symbolStrs) {
-		Map<String, List<DailyQuote>> dailyQuotesMap = this.dailyQuoteRepository.findBySymbolKeys(symbolStrs).stream()
-				.sorted(Comparator.comparing(DailyQuote::getSymbolKey))
-				.filter(StreamHelpers.distinctByKey(DailyQuote::getSymbolKey))
-				.sorted(Comparator.comparing(DailyQuote::getLocalDay))
-				.collect(Collectors.groupingBy(DailyQuote::getSymbolKey));
-		record MyKeyValue(String key, List<DailyQuote> quotes) {
-		}
-		final Map<String, List<DailyQuote>> filteredDailyQuotesMap = dailyQuotesMap.keySet().stream()
-				.map(myKey -> new MyKeyValue(myKey,
-						dailyQuotesMap.get(myKey).stream().filter(StreamHelpers.distinctByKey(DailyQuote::getLocalDay))
-								.sorted(Comparator.comparing(DailyQuote::getLocalDay)).collect(Collectors.toList())))
-				.collect(Collectors.toMap(MyKeyValue::key, MyKeyValue::quotes));
-		return filteredDailyQuotesMap;
-	}
-
 	protected BigDecimal calcValue(Function<? super Currency, BigDecimal> currExtractor, Currency currencyQuote,
 			Function<? super DailyQuote, BigDecimal> quoteExtractor, DailyQuote dailyQuote, final Portfolio portfolio) {
 		final BigDecimal currValue = Optional.ofNullable(currExtractor.apply(currencyQuote)).orElse(BigDecimal.ONE);

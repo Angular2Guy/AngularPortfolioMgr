@@ -21,7 +21,7 @@ import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
 
 public class SpringModulithTest {
-    private ApplicationModules modules = ApplicationModules.of(ManagerApplication.class);
+    private final ApplicationModules modules = ApplicationModules.of(ManagerApplication.class);
 
     @Test
     void shouldBeCompliant() {
