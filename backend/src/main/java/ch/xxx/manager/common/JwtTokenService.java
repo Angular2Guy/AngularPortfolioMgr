@@ -78,8 +78,8 @@ public class JwtTokenService {
 	}
 
 	public String createToken(String username, List<DataHelper.Role> roles, Optional<Date> issuedAtOpt) {
-		Claims claims = Jwts.claims().subject(username).add(JwtUtils.TOKENAUTHKEY, roles.stream().map(s -> new SimpleGrantedAuthority(s.getAuthority()))
-				.filter(Objects::nonNull).collect(Collectors.toList()))
+		Claims claims = Jwts.claims().subject(username).add(JwtUtils.TOKENAUTHKEY, roles.stream().filter(Objects::nonNull)
+				.map(s -> new SimpleGrantedAuthority(s.getAuthority())).collect(Collectors.toList()))
 				.add(JwtUtils.TOKENLASTMSGKEY, new Date().getTime()).add(JwtUtils.UUID, UUID.randomUUID().toString())
 				.issuedAt(issuedAtOpt.orElse(new Date()))
 				.expiration(new Date(issuedAtOpt.orElse(new Date()).getTime() + validityInMilliseconds)) .build();
@@ -87,7 +87,9 @@ public class JwtTokenService {
 	}
 
 	public String refreshToken(String token) {
-		validateToken(token);
+		if (!validateToken(token)) {
+			throw new AuthenticationException("Invalid JWT token");
+		}
 		Claims claims = JwtUtils.getClaims(Optional.of(token), this.jwtTokenKey)
                 .orElseThrow(() -> new AuthorizationServiceException("Invalid token claims")).getPayload();
 		String newToken = Jwts.builder().claims(claims).issuedAt(new Date()).expiration(new Date(Instant.now().toEpochMilli() + validityInMilliseconds)).signWith(this.jwtTokenKey, Jwts.SIG.HS256)
@@ -108,7 +110,9 @@ public class JwtTokenService {
 	}
 
 	public String getUuid(String token) {
-		this.validateToken(token);
+		if (!this.validateToken(token)) {
+			throw new AuthenticationException("Invalid JWT token");
+		}
 		return Jwts.parser().verifyWith(this.jwtTokenKey).build().parseSignedClaims(token).getPayload()
 				.get(JwtUtils.UUID, String.class);
 	}
